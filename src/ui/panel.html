@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'">
+<title>Margen</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<nav aria-label="Secciones">
+  <div class="marca">Margen</div>
+  <a href="#recorrido">Recorrido</a>
+  <a href="#ajustes">Ajustes</a>
+  <button id="pausa" type="button" class="quieto"></button>
+</nav>
+<main>
+  <section id="recorrido" hidden>
+    <header><h1>Recorrido</h1><div id="limpiar"></div></header>
+    <div id="lista"></div>
+  </section>
+  <section id="ajustes" hidden>
+    <header><h1>Ajustes</h1></header>
+    <div id="inicio" class="bloque"></div>
+
+    <div class="bloque">
+      <h2>Gasto</h2>
+      <p id="gasto"></p>
+      <label class="campo">Tope al mes, en dólares <input id="cap" type="number" min="0" max="1000" step="1" inputmode="numeric"></label>
+      <p class="nota">Al llegar al tope, Margen deja de hacer notas hasta el mes siguiente.</p>
+    </div>
+
+    <div class="bloque">
+      <h2>Lo que no debe leer</h2>
+      <p>Escribe uno por línea. Los bancos, las páginas de acceso y las ventanas de incógnito ya quedan fuera.</p>
+      <div class="dos">
+        <label>Programas <textarea id="apps" rows="9" spellcheck="false"></textarea></label>
+        <label>Páginas <textarea id="sites" rows="9" spellcheck="false"></textarea></label>
+      </div>
+      <div class="fila"><button id="guardar" type="button" class="boton">Guardar listas</button><span id="guardado" role="status"></span></div>
+    </div>
+
+    <div class="bloque">
+      <h2>General</h2>
+      <label class="opcion"><input id="autostart" type="checkbox"> Abrir Margen al iniciar Windows</label>
+      <label class="opcion"><input id="inCaptures" type="checkbox"> Mostrar las notas en capturas y al compartir pantalla</label>
+      <p class="nota">Si activas lo segundo, la nota ya no se aparta sola cuando aparece contenido debajo.</p>
+      <dl id="atajos" class="atajos"></dl>
+    </div>
+  </section>
+</main>
+<script src="panel.js"></script>
+</body>
+</html>

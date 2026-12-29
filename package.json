@@ -1,0 +1,66 @@
+{
+  "name": "margen",
+  "productName": "Margen",
+  "version": "1.0.0",
+  "description": "Notas al margen de lo que ves en pantalla",
+  "author": "Margen",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "sense": "node native/build.js",
+    "dist": "npm run sense && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/outfit": "^6.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.margen.app",
+    "productName": "Margen",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ],
+    "extraResources": [
+      {
+        "from": "build/margen-sense.exe",
+        "to": "margen-sense.exe"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "extension",
+        "to": "extension"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Margen-Setup.${ext}",
+      "shortcutName": "Margen",
+      "runAfterFinish": true
+    }
+  }
+}
