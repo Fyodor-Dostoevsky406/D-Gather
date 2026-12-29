@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Margen",
-  "version": "1.0.0",
-  "description": "Pasa a Margen, en este mismo PC, el texto de la página que estás leyendo.",
+  "name": "D-Gather",
+  "version": "1.1.3",
+  "description": "Pasa a D-Gather, en este mismo PC, el texto de la página que estás leyendo.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx3QRxl6h1lhyLzkVObCXL+Pqf/Fi1aYBGaul3Gy9Cx2EzhVj0dRo48m9siiCpOqVrWEfvul8nz+6N9PJBjScNUNnpqhNCf8bqY6oVwf74zZCa7JZJviMuXPjaxBbVM5Y0Pqf5qkxaPoJCRmXSjvO/uQo3dbrAzE7JAfqWMcDY0Um1wtLcxwW6/1w3EZZ4V/5qjBNRwf92WBqwba9KGwTruOnm0ROSjNX3eKladmXw//h+GBl1jSr46tNGQ9gnNcDk68skNM+u4rvnZUSTYh/QrLICKHPYCb5Q/IDQ85XUF7eFQ7iZUHjS2qZswpheZ/JBQzLr60YdAuw9qruCJVFzQIDAQAB",
   "incognito": "not_allowed",
   "minimum_chrome_version": "116",

@@ -1,4 +1,4 @@
-// Avisa a Margen de la página visible y, solo si Margen dice que puede leerse, le pasa el texto.
+// Avisa a D-Gather de la página visible y, solo si D-Gather dice que puede leerse, le pasa el texto.
 (() => {
   if (window.top !== window) return;
   let last = '', busy = false, offset = null, alive = true;
@@ -7,7 +7,7 @@
     catch { alive = false; done(null); } // la extensión se actualizó o se quitó
   });
   const where = () => {
-    const c = MargenRead.column(document);
+    const c = PageRead.column(document);
     return { left: c.left, right: c.right, inner: innerWidth, offset, scale: devicePixelRatio };
   };
   addEventListener('mousemove', (e) => { offset = e.screenX - e.clientX; }, { passive: true });
@@ -35,7 +35,7 @@
       if (!visible || !answer?.leer) return;
       await settle();
       if (location.href !== url) return;
-      const page = await MargenRead.page(document, location, (u) => fetch(u, { credentials: 'include' }));
+      const page = await PageRead.page(document, location, (u) => fetch(u, { credentials: 'include' }));
       if (location.href !== url || page.sensitive) return;
       await ask('/pagina', { url, title: document.title, visible: true, column: where(), ...page });
     } finally { busy = false; }
@@ -43,6 +43,6 @@
   document.addEventListener('visibilitychange', () => look());
   setInterval(look, 1200);
   let n = 0;
-  setInterval(() => { if (document.visibilityState === 'visible' && ++n % 5 === 0) look(true); }, 3000); // Margen pudo abrirse después
+  setInterval(() => { if (document.visibilityState === 'visible' && ++n % 5 === 0) look(true); }, 3000); // D-Gather pudo abrirse después
   look();
 })();

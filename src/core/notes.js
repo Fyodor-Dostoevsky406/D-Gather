@@ -36,7 +36,8 @@ export const DEEP_SCHEMA = obj({
 const text = (v, max) => {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   if (s.length <= max) return s;
-  const cut = s.slice(0, max - 1);
+  const cut = s.slice(0, max - 1), stop = Math.max(...['. ', '? ', '! ', '; '].map((x) => cut.lastIndexOf(x)));
+  if (stop > max * 0.5) return cut.slice(0, stop + 1).replace(/;$/, '.'); // mejor una frase entera que una a medias
   return cut.slice(0, Math.max(cut.lastIndexOf(' '), max * 0.6)).trimEnd() + '…';
 };
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
@@ -51,7 +52,7 @@ export function normalUrl(url) {
 
 function common(raw, max) {
   const threads = arr(raw.hilos).map((h) => ({
-    titulo: text(h.titulo, 70), puente: text(h.puente, 150), distancia: h.distancia === 'inesperado' ? 'inesperado' : 'cercano',
+    titulo: text(h.titulo, 70), puente: text(h.puente, 210), distancia: h.distancia === 'inesperado' ? 'inesperado' : 'cercano',
   })).filter((h) => h.titulo);
   return {
     tipo: KINDS.includes(raw.tipo) ? raw.tipo : 'otro',
@@ -59,24 +60,25 @@ function common(raw, max) {
     esencia: text(raw.esencia, max.esencia),
     contexto: text(raw.contexto, max.contexto) || null,
     conceptos: arr(raw.conceptos).slice(0, max.conceptos).map((c) => ({
-      termino: text(c.termino, 60), explicacion: text(c.explicacion, 260), analogia: text(c.analogia, 260) || null,
+      termino: text(c.termino, 60), explicacion: text(c.explicacion, 340), analogia: text(c.analogia, 320) || null,
     })).filter((c) => c.termino && c.explicacion),
     hilos: ['cercano', 'inesperado'].map((d) => threads.find((h) => h.distancia === d)).filter(Boolean),
   };
 }
 
-export function cleanQuick(raw) {
-  const n = common(raw || {}, { esencia: 260, contexto: 260, conceptos: 2 });
-  if (raw?.interes === 'no' || !n.titulo || !n.esencia) return null;
+// segura: hay contenido o la han pedido, así que la duda de Claude no la esconde.
+export function cleanQuick(raw, segura = false) {
+  const n = common(raw || {}, { esencia: 350, contexto: 320, conceptos: 2 });
+  if ((raw?.interes === 'no' && !segura) || !n.titulo || !n.esencia) return null;
   n.comentarios = arr(raw.comentarios).slice(0, 4).map((c) => ({
-    texto: text(c.texto, 170), marca: c.marca === 'opinion' ? 'opinion' : 'verificable', veredicto: null, hallazgo: null, fuente: null,
+    texto: text(c.texto, 230), marca: c.marca === 'opinion' ? 'opinion' : 'verificable', veredicto: null, hallazgo: null, fuente: null,
   })).filter((c) => c.texto);
   return { ...n, nivel: 'rapida' };
 }
 
 // «estudiado» solo sobrevive si su fuente apareció de verdad en los resultados de búsqueda.
 export function cleanDeep(raw, foundUrls) {
-  const n = common(raw || {}, { esencia: 520, contexto: 420, conceptos: 4 });
+  const n = common(raw || {}, { esencia: 640, contexto: 520, conceptos: 4 });
   if (!n.titulo || !n.esencia) return null;
   const found = new Set([...foundUrls].map(normalUrl).filter(Boolean));
   n.comentarios = arr(raw.comentarios).slice(0, 6).map((c) => {
@@ -85,9 +87,9 @@ export function cleanDeep(raw, foundUrls) {
     const marca = c.marca === 'opinion' ? 'opinion' : c.marca === 'estudiado' && real ? 'estudiado' : 'verificable';
     const studied = marca === 'estudiado';
     return {
-      texto: text(c.texto, 200), marca,
+      texto: text(c.texto, 260), marca,
       veredicto: studied && ['a favor', 'en contra', 'mixto'].includes(c.veredicto) ? c.veredicto : null,
-      hallazgo: studied ? text(c.hallazgo, 260) || null : null,
+      hallazgo: studied ? text(c.hallazgo, 340) || null : null,
       fuente: studied ? { titulo: text(c.fuente.titulo, 90) || new URL(c.fuente.url).hostname, url: c.fuente.url } : null,
     };
   }).filter((c) => c.texto);

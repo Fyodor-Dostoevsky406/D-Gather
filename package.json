@@ -1,9 +1,9 @@
 {
-  "name": "margen",
-  "productName": "Margen",
-  "version": "1.0.1",
+  "name": "d-gather",
+  "productName": "D-Gather",
+  "version": "1.1.3",
   "description": "Notas al margen de lo que ves en pantalla",
-  "author": "Margen",
+  "author": "D-Gather",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
@@ -24,7 +24,7 @@
   },
   "build": {
     "appId": "com.margen.app",
-    "productName": "Margen",
+    "productName": "D-Gather",
     "directories": {
       "output": "dist"
     },
@@ -39,8 +39,8 @@
     ],
     "extraResources": [
       {
-        "from": "build/margen-sense.exe",
-        "to": "margen-sense.exe"
+        "from": "build/d-gather-sense.exe",
+        "to": "d-gather-sense.exe"
       },
       {
         "from": "build/icon.ico",
@@ -58,9 +58,10 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Margen-Setup.${ext}",
-      "shortcutName": "Margen",
-      "runAfterFinish": true
+      "artifactName": "D-Gather-Setup-${version}.${ext}",
+      "shortcutName": "D-Gather",
+      "runAfterFinish": true,
+      "include": "build/installer.nsh"
     }
   }
 }

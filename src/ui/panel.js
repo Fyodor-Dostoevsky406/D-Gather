@@ -17,8 +17,8 @@ let cambiandoClave = false;
 function pintarInicio() {
   const e = estado;
   const permiso = e.consent
-    ? paso(true, 'Permiso para leer', h('p', {}, 'Margen puede enviar a Claude lo que tienes en pantalla, salvo lo que excluyas.'), h('div', { class: 'fila' }, boton('Retirar permiso', () => ajustar({ consent: false }))))
-    : paso(false, 'Permiso para leer', h('p', {}, 'Para escribir cada nota, Margen envía a Anthropic, la empresa de Claude:'),
+    ? paso(true, 'Permiso para leer', h('p', {}, 'D-Gather puede enviar a Claude lo que tienes en pantalla, salvo lo que excluyas.'), h('div', { class: 'fila' }, boton('Retirar permiso', () => ajustar({ consent: false }))))
+    : paso(false, 'Permiso para leer', h('p', {}, 'Para escribir cada nota, D-Gather envía a Anthropic, la empresa de Claude:'),
       h('ul', {}, h('li', {}, 'en la web, el texto de la página y de sus comentarios, sin nombres de usuario'), h('li', {}, 'en un programa, una imagen de esa ventana y su texto')),
       h('p', {}, 'Lo hace solo cuando te detienes unos segundos. No lee bancos, contraseñas, chats privados, correo ni ventanas de incógnito, y puedes excluir más cosas abajo. Al profundizar, Anthropic conserva los datos hasta 30 días. El recorrido se queda en este PC.'),
       h('div', { class: 'fila' }, boton('Permitir', () => ajustar({ consent: true }), 'boton principal')));
@@ -39,12 +39,24 @@ function pintarInicio() {
   }
 
   const extension = paso(Boolean(e.extensionSeen), 'Extensión del navegador',
-    h('p', {}, e.extensionSeen ? 'Conectada. Margen puede leer páginas y comentarios completos.' : 'Permite leer la página entera y sus comentarios antes de que bajes hasta ellos.'),
+    h('p', {}, e.extensionSeen ? 'Conectada. D-Gather puede leer páginas y comentarios completos.' : 'Permite leer la página entera y sus comentarios antes de que bajes hasta ellos.'),
     e.bridgeError && h('p', { class: 'error' }, e.bridgeError),
     !e.extensionSeen && h('ol', {}, h('li', {}, 'En Chrome abre ', h('code', {}, 'chrome://extensions'), ' o en Edge ', h('code', {}, 'edge://extensions')), h('li', {}, 'Activa «Modo de desarrollador»'), h('li', {}, 'Pulsa «Cargar extensión sin empaquetar» («Cargar descomprimida» en Edge)'), h('li', {}, 'Elige esta carpeta: ', h('code', {}, e.extensionDir))),
     h('div', { class: 'fila' }, boton('Mostrar carpeta', () => margen.send('carpeta'))));
   $('inicio').replaceChildren(permiso, clave, extension);
 }
+const hace = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : `a las ${new Date(t).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}`; };
+function pintarInforme() {
+  const { pagina, nota, vacia, fallo } = estado.informe || {};
+  const fila = (t, d) => [h('dt', {}, t), h('dd', {}, d)];
+  $('informe').replaceChildren(
+    ...fila('Última página recibida', pagina ? `${hace(pagina.at)}${pagina.comentarios ? `, con ${pagina.comentarios} de ${Math.max(pagina.total, pagina.comentarios)} comentarios` : ''}` : 'Ninguna desde que se abrió'),
+    ...fila('Última nota escrita', nota ? hace(nota.at) : 'Ninguna desde que se abrió'),
+    ...(vacia ? fila('Última vez sin nada que anotar', hace(vacia.at)) : []),
+    ...(fallo ? fila('Último fallo', `${hace(fallo.at)}: ${FALLO[fallo.code] || fallo.detail || fallo.code}`) : []));
+  $('version').textContent = 'Versión ' + estado.version;
+}
+setInterval(() => { if (estado && !document.hidden) pintarInforme(); }, 5000);
 async function guardarClave(v) { const r = await margen.ask('clave', v); if (r.ok) { cambiandoClave = false; document.activeElement?.blur(); pintar(r.estado); } return r; }
 async function ajustar(patch) { pintar(await margen.ask('ajustar', patch)); }
 
@@ -52,6 +64,7 @@ function pintar(e) {
   const typing = document.activeElement?.id;
   estado = e;
   if (typing !== 'campoClave') pintarInicio();
+  pintarInforme();
   $('gasto').textContent = `Este mes llevas ${usd(e.spent)} USD de ${usd(e.cap)}.`;
   if (typing !== 'cap') $('cap').value = e.cap;
   if (typing !== 'apps') $('apps').value = e.apps.join('\n');
@@ -80,7 +93,7 @@ function pintarRecorrido() {
       i.hilos.length && h('div', { class: 'hilos' }, ...i.hilos.map((x) => h('button', { type: 'button', title: x.puente, onclick: () => margen.send('accion', { que: 'hilo', dato: { titulo: x.titulo, from: i.id } }) }, x.titulo, forma('flecha')))),
       h('button', { type: 'button', class: 'quitar', label: `Quitar «${i.titulo}»`, onclick: async () => { items = await margen.ask('borrar', i.id); pintarRecorrido(); } }, forma('quitar'))));
   }
-  if (!out.length) out.push(h('div', { class: 'vacio' }, h('h2', {}, 'Aún no hay nada'), h('p', {}, 'Cada nota que te muestre Margen quedará aquí, con los temas por los que puedes seguir. Abre un artículo o un hilo y quédate unos segundos.')));
+  if (!out.length) out.push(h('div', { class: 'vacio' }, h('h2', {}, 'Aún no hay nada'), h('p', {}, 'Cada nota que te muestre D-Gather quedará aquí, con los temas por los que puedes seguir. Abre un artículo o un hilo y quédate unos segundos.')));
   $('lista').replaceChildren(...out);
   $('limpiar').replaceChildren(...(items.length ? [boton('Borrar todo', () => $('limpiar').replaceChildren(h('div', { class: 'fila' }, h('span', {}, `¿Borrar ${items.length === 1 ? 'la nota' : 'las ' + items.length + ' notas'}?`), boton('Borrar', async () => { items = await margen.ask('borrar', '*'); pintarRecorrido(); }), boton('Conservar', pintarRecorrido))))] : []));
 }

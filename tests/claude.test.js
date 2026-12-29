@@ -43,3 +43,9 @@ test('fallos: sin red y cancelación', async () => {
   assert.equal(await code(c.quick(web)), 'red');
   await withFake(async (d) => { const a = new AbortController(); a.abort(); assert.equal(await code(d.quick(web, a.signal)), 'cancelada'); });
 });
+test('rápida: con contenido de verdad la nota sale aunque Claude dude', () => withFake(async (c, s) => {
+  s.mode = 'nada';
+  const n = await c.quick({ ...web, segura: true }); assert.equal(n?.titulo, 'Efecto Mpemba');
+  assert.match(s.requests[0].messages[0].content.at(-1).text, /interes es «si»/);
+  assert.equal(await c.quick(web), null);
+}));

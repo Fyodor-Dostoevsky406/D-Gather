@@ -1,8 +1,8 @@
-// Las tres peticiones que hace Margen a Claude y la traducción de sus fallos.
+// Las tres peticiones que hace D-Gather a Claude y la traducción de sus fallos.
 import Anthropic from '@anthropic-ai/sdk';
 import { costOf } from '../core/budget.js';
 import { QUICK_SCHEMA, DEEP_SCHEMA, cleanQuick, cleanDeep } from '../core/notes.js';
-import { RAPIDA, FONDO, webMessage, appMessage, threadMessage, deepSuffix } from './prompts.js';
+import { RAPIDA, FONDO, webMessage, appMessage, threadMessage, deepSuffix, sureSuffix } from './prompts.js';
 
 export const QUICK_MODEL = 'claude-haiku-5-5';
 export const DEEP_MODEL = 'claude-opus-5-6';
@@ -68,10 +68,10 @@ export class Claude {
       const m = await this.client.messages.create({
         model: QUICK_MODEL, max_tokens: 8000, system: system(RAPIDA),
         output_config: { effort: 'low', format: format(QUICK_SCHEMA) },
-        messages: [{ role: 'user', content: this.content(source) }],
+        messages: [{ role: 'user', content: [...this.content(source), ...(source.segura ? [sureSuffix] : [])] }],
       }, { signal, timeout: 60_000 });
       this.onCost(costOf(m.model, m.usage));
-      return cleanQuick(readJson(m));
+      return cleanQuick(readJson(m), source.segura);
     } catch (e) { throw translate(e); }
   }
 

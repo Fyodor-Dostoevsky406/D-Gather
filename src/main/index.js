@@ -14,7 +14,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ui = path.join(here, '..', 'ui');
 const resources = app.isPackaged ? process.resourcesPath : path.join(here, '..', '..', 'build');
 const extensionDir = app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(here, '..', '..', 'extension');
-if (process.env.MARGEN_DATA) app.setPath('userData', process.env.MARGEN_DATA);
+// Hasta la 1.0.1 se llamó Margen: la carpeta de datos y el identificador siguen igual para conservar la clave y poder actualizar encima.
+app.setPath('userData', process.env.DGATHER_DATA || path.join(app.getPath('appData'), 'margen'));
 app.setAppUserModelId('com.margen.app');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -27,24 +28,26 @@ async function main() {
   const now = () => Date.now();
   const onCost = (usd) => { ledger.add(usd, now()); store.save('gasto.json', ledger); panel?.webContents.send('estado', status()); };
   let claude = null, panel = null, bridgeError = '';
-  const getClaude = () => (claude ??= new Claude({ apiKey: store.key() || undefined, baseURL: process.env.MARGEN_API || undefined, onCost }));
+  const getClaude = () => (claude ??= new Claude({ apiKey: store.key() || undefined, baseURL: process.env.DGATHER_API || undefined, onCost }));
 
   let director;
-  const sense = startSense(path.join(resources, 'margen-sense.exe'), (w) => director?.onWindow(w));
+  const sense = startSense(path.join(resources, 'd-gather-sense.exe'), (w) => director?.onWindow(w));
   const overlay = createOverlay({ dir: ui, sense, inCaptures: () => store.settings.inCaptures });
   director = new Director({ overlay, sense, claude: getClaude, store, trail, ledger, now, ownPid: process.pid, log: store.log, changed: () => panel?.webContents.send('estado', status()), saveTrail: () => { store.save('recorrido.json', trail); panel?.webContents.send('recorrido', trail.items); }, openPanel });
   store.log('inicio', app.getVersion());
-  try { await startBridge({ port: Number(process.env.MARGEN_PORT) || undefined, onView: (v) => director.onView(v), onPage: (p) => director.onPage(p) }); }
+  const startWithWindows = (on) => { if (app.isPackaged && !process.env.DGATHER_DATA) app.setLoginItemSettings({ openAtLogin: on, args: ['--oculto'] }); };
+  if (store.settings.autostart) startWithWindows(true); // la ruta cambia si cambia el nombre del programa
+  try { await startBridge({ port: Number(process.env.DGATHER_PORT) || undefined, onView: (v) => director.onView(v), onPage: (p) => director.onPage(p) }); }
   catch (e) { store.log('puente', e.code || e.message); bridgeError = e.code === 'EADDRINUSE' ? 'Otro programa usa el puerto 41739, así que la extensión no puede conectar.' : e.message; }
 
   const status = () => ({
-    ...store.settings, hasKey: Boolean(store.key()), spent: ledger.spent(now()), version: app.getVersion(), extensionDir, bridgeError, atajos: keys,
+    ...store.settings, hasKey: Boolean(store.key()), spent: ledger.spent(now()), version: app.getVersion(), extensionDir, bridgeError, atajos: keys, informe: director.report,
   });
 
   function openPanel(tab = 'recorrido') {
     if (panel) { panel.show(); panel.focus(); return panel.webContents.send('ir', tab); }
     panel = new BrowserWindow({
-      width: 980, height: 720, minWidth: 640, minHeight: 480, title: 'Margen', backgroundColor: '#0f1a15', icon: path.join(resources, 'icon.ico'), show: false, autoHideMenuBar: true,
+      width: 980, height: 720, minWidth: 640, minHeight: 480, title: 'D-Gather', backgroundColor: '#0f1a15', icon: path.join(resources, 'icon.ico'), show: false, autoHideMenuBar: true,
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#0f1a15', symbolColor: '#d6e1da', height: 36 },
       webPreferences: { preload: path.join(ui, 'preload.cjs'), sandbox: true, contextIsolation: true },
     });
@@ -73,7 +76,7 @@ async function main() {
 
   const apply = (patch) => {
     store.set(patch);
-    if ('autostart' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart, args: ['--oculto'] });
+    if ('autostart' in patch) startWithWindows(patch.autostart);
     if ('inCaptures' in patch) overlay.refreshCapture();
     director.settingsChanged(); drawTray();
     panel?.webContents.send('estado', status());
@@ -94,7 +97,7 @@ async function main() {
     const key = String(value || '').trim();
     if (!key) { store.setKey(''); claude = null; return { ok: true, estado: apply({}) }; }
     try {
-      await new Claude({ apiKey: key, baseURL: process.env.MARGEN_API || undefined, onCost }).check();
+      await new Claude({ apiKey: key, baseURL: process.env.DGATHER_API || undefined, onCost }).check();
       store.setKey(key); claude = null;
       return { ok: true, estado: apply({}) };
     } catch (e) { const t = translate(e); return { ok: false, codigo: t.code, detalle: t.detail }; }
@@ -112,7 +115,7 @@ async function main() {
   const tray = new Tray(nativeImage.createFromPath(path.join(resources, 'icon.ico')).resize({ width: 16, height: 16 }));
   function drawTray() {
     const p = store.settings.paused;
-    tray.setToolTip(p ? 'Margen, en pausa' : 'Margen');
+    tray.setToolTip(p ? 'D-Gather, en pausa' : 'D-Gather');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Mirar ahora', accelerator: keys.mirar || undefined, click: () => director.lookNow() },
       { label: p ? 'Reanudar' : 'Pausar', accelerator: keys.pausar || undefined, click: () => apply({ paused: !p }) },

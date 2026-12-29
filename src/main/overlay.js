@@ -1,13 +1,13 @@
 // La ventana transparente: mide la nota, busca el hueco, elige la tinta y se aparta si estorba.
 import { BrowserWindow, screen } from 'electron';
 import path from 'node:path';
-import { busyMap, pickSpot, statsUnder, FREE } from '../core/placement.js';
+import { busyMap, pickSpot, statsUnder, FREE, TOUCH } from '../core/placement.js';
 import { inkFor } from '../core/ink.js';
 
 export function createOverlay({ dir, sense, inCaptures }) {
   const win = new BrowserWindow({
     width: 348, height: 200, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false,
-    maximizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Margen · nota',
+    maximizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'D-Gather · nota',
     webPreferences: { preload: path.join(dir, 'preload.cjs'), sandbox: true, contextIsolation: true, backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, 'floating');
@@ -78,7 +78,7 @@ export function createOverlay({ dir, sense, inCaptures }) {
     const mine = turn, p = place(), map = await look(p);
     if (mine !== turn || !visible || !map || !spot) return;
     const now = pickSpot({ map, screen: p.full, area: { x: spot.x - 20, y: spot.y - 20, w: spot.w + 40, h: spot.h + 40 }, sizes: [spot], avoid: p.avoid });
-    if (now && (now.busy > FREE * 1.6 || now.hit > 0)) { if (++bad >= 2) return show(payload); return; }
+    if (now && (now.busy > FREE * 1.6 || now.touch > TOUCH * 3 || now.hit > 0)) { if (++bad >= 2) return show(payload); return; }
     bad = 0;
     const ink = inkFor(statsUnder(map, p.full, spot)); veil(ink);
     win.webContents.send('tinta', { tono: ink.tone, tinta: ink.ink, velo: ink.css });

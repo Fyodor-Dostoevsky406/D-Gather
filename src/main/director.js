@@ -1,15 +1,15 @@
 // Coordina: qué hay delante, si puede leerse, cuándo analizar y qué mostrar.
 import { createHash } from 'node:crypto';
 import { Attention } from '../core/attention.js';
-import { appVerdict, urlVerdict, BROWSERS } from '../core/privacy.js';
-import { contextKey, matchPage, pageText } from '../core/context.js';
+import { appVerdict, cleanUrl, urlVerdict, BROWSERS } from '../core/privacy.js';
+import { contextKey, matchPage, nearest, pageText } from '../core/context.js';
 
-const QUIET_APPS = new Set(['explorer', 'margen', 'electron', 'applicationframehost', 'systemsettings', 'taskmgr', 'snippingtool', 'screenclippinghost', 'textinputhost', 'spotify', 'steam', 'steamwebhelper']);
+const QUIET_APPS = new Set(['explorer', 'd-gather', 'margen', 'electron', 'applicationframehost', 'systemsettings', 'taskmgr', 'snippingtool', 'screenclippinghost', 'textinputhost', 'spotify', 'steam', 'steamwebhelper']);
 const MESSAGES = {
   clave: ['Falta una clave válida', 'Claude no aceptó la clave. Revísala en Ajustes.', true],
   saldo: ['Sin saldo en Claude', 'Tu cuenta de Claude Console no tiene saldo disponible. Añade crédito y vuelve a intentarlo.', true],
   permiso: ['Cuenta sin permiso', 'Tu cuenta de Claude Console no permite esta petición.', true],
-  tope: ['Tope del mes alcanzado', 'Margen no gastará más hasta el mes que viene. Puedes subir el tope en Ajustes.', true],
+  tope: ['Tope del mes alcanzado', 'D-Gather no gastará más hasta el mes que viene. Puedes subir el tope en Ajustes.', true],
   limite: ['Demasiadas peticiones seguidas', 'Claude pide una pausa. Vuelve a probar en un minuto.', false],
   red: ['Sin conexión', 'No pude hablar con Claude. Comprueba internet y vuelve a probar.', false],
   servicio: ['Claude no responde', 'El servicio tiene problemas ahora mismo. Vuelve a probar en unos minutos.', false],
@@ -18,7 +18,9 @@ const MESSAGES = {
   privada: ['Esto no lo leo', 'Está en tu lista de exclusiones o parece privado.', false],
   extension: ['Falta la extensión del navegador', 'Sin ella no puedo leer páginas web. Se instala una vez, desde Ajustes.', true],
   esperando: ['Aún no me llegó esta página', 'Recárgala una vez y vuelve a probar.', false],
+  dormida: ['El navegador no me habla', 'Comprueba que la extensión D-Gather está activada y recarga la página. Las páginas internas del navegador no se pueden leer.', false],
 };
+const SPECIAL = new Set(['reddit', 'reddit-visible', 'reddit-lista', 'hn', 'youtube']);
 const BLOCKING = new Set(['clave', 'saldo', 'permiso', 'tope']);
 
 export class Director {
@@ -29,22 +31,30 @@ export class Director {
     this.pages = new Map(); this.notes = new Map(); this.sources = new Map(); this.running = new Map();
     this.closed = new Set(); this.told = new Set();
     this.ctx = null; this.view = null; this.quietUntil = 0; this.win = null;
+    this.heard = this.now(); this.awaiting = null; this.report = {};
   }
 
   // ---- extensión
   onView({ url, title, visible, column }) {
+    this.heard = this.now();
     if (!this.store.settings.extensionSeen) { this.store.set({ extensionSeen: this.now() }); this.changed?.(); }
     const s = this.store.settings;
     const may = s.consent && !s.paused && urlVerdict(url, s.sites).ok;
+    if (visible) this.barred = !may && s.consent && !s.paused ? { title, visible: true, at: this.now() } : null;
     if (!may) { this.pages.delete(url); return { leer: false, luego: !s.consent || s.paused }; }
     const page = this.pages.get(url);
     if (page) Object.assign(page, { title, visible: Boolean(visible), column: column || page.column, at: visible ? this.now() : page.at });
-    return { leer: Boolean(visible) && !page };
+    // Leída a medio cargar: se vuelve a leer unas pocas veces por si ya tiene contenido.
+    const thin = page && !SPECIAL.has(page.via) && !page.comments?.length && String(page.text || '').length < 600 && page.reads < 4 && this.now() - page.readAt > 12_000;
+    return { leer: Boolean(visible) && (!page || Boolean(thin)) };
   }
   onPage(p) {
     if (!urlVerdict(p.url, this.store.settings.sites).ok || !this.store.settings.consent) return {};
-    this.pages.set(p.url, { ...p, comments: Array.isArray(p.comments) ? p.comments.slice(0, 2000) : [], visible: true, at: this.now() });
+    const old = this.pages.get(p.url), key = 'web:' + cleanUrl(p.url);
+    if (old && !this.notes.has(key) && String(p.text || '').length > String(old.text || '').length + 100) this.attention.forget(key);
+    this.pages.set(p.url, { ...p, reads: (old?.reads || 0) + 1, readAt: this.now(), comments: Array.isArray(p.comments) ? p.comments.slice(0, 2000) : [], visible: true, at: this.now() });
     this.log?.('página recibida', p.via || '?', `texto ${String(p.text || '').length}`, `comentarios ${Array.isArray(p.comments) ? p.comments.length : 0} de ${p.totalComments || 0}`);
+    this.report.pagina = { at: this.now(), via: p.via || '', comentarios: this.pages.get(p.url).comments.length, total: p.totalComments || 0 }; this.changed?.();
     if (this.pages.size > 60) this.pages.delete(this.pages.keys().next().value);
     return {};
   }
@@ -57,7 +67,8 @@ export class Director {
     const proc = win.proc.toLowerCase();
     if (BROWSERS.has(proc)) {
       const page = matchPage(win.title, [...this.pages.values()], this.now());
-      if (!page) return { kind: 'nada', reason: s.extensionSeen ? 'esperando' : 'extension' };
+      if (!page && this.barred && matchPage(win.title, [this.barred], this.now())) return { kind: 'nada', reason: 'privada' };
+      if (!page) return { kind: 'nada', reason: !s.extensionSeen ? 'extension' : this.now() - this.heard > 45_000 ? 'dormida' : 'esperando' };
       if (!urlVerdict(page.url, s.sites).ok) return { kind: 'nada', reason: 'privada' };
       return { kind: 'web', key: contextKey(win, page), page, allowed: true, title: page.heading || page.title };
     }
@@ -68,7 +79,7 @@ export class Director {
 
   onWindow(win) {
     if (win.shell) return;
-    if (win.pid === this.ownPid) { // el panel de Margen: no se lee a sí mismo
+    if (win.pid === this.ownPid) { // el panel propio: no se lee a sí mismo
       if (this.ctx?.kind !== 'propia') { this.ctx = { kind: 'propia', key: 'propia' }; this.view = null; this.overlay.hide(); }
       return;
     }
@@ -79,12 +90,17 @@ export class Director {
     const ctx = !s.consent || s.paused ? { kind: 'nada', reason: 'pausa' } : this.context(win);
     const before = this.ctx?.key;
     this.ctx = ctx; ctx.idle = win.idle;
-    if (ctx.reason === 'esperando' && this.lastReason !== 'esperando') this.log?.('ventana del navegador sin página reconocida; páginas en memoria:', this.pages.size);
+    if (ctx.reason !== this.lastReason && ['esperando', 'dormida'].includes(ctx.reason)) this.log?.('ventana del navegador sin página reconocida', ctx.reason, `páginas en memoria ${this.pages.size},`, nearest(win.title, this.pages.values()));
     this.lastReason = ctx.reason;
     const where = `${win.hwnd}|${win.title}`, moved = where !== this.where;
     this.where = where;
     if (ctx.key !== before || (moved && this.view?.key === 'aviso')) { this.view = null; this.overlay.hide(); }
     this.overlay.setScene({ win, column: ctx.page?.column, desktop: ctx.kind === 'escritorio' });
+    if (this.awaiting) {
+      if (ctx.kind === 'web') { this.awaiting = null; return this.lookNow(); }
+      if (moved || ctx.kind !== 'nada') { this.awaiting = null; this.overlay.hide(); }
+      else if (this.now() > this.awaiting) { this.awaiting = null; this.say(ctx.reason); }
+    }
     if (ctx.kind === 'nada') return;
     if (ctx.kind === 'escritorio') return this.showDesktop();
     if (this.closed.has(ctx.key) || this.view) return;
@@ -102,18 +118,19 @@ export class Director {
   }
 
   // ---- análisis
-  async source(ctx) {
+  async source(ctx, asked) {
     if (ctx.kind === 'web') {
       const r = pageText(ctx.page);
-      if (r.text.length < 280) return null;
-      return { kind: 'web', title: ctx.title, text: r.text, read: r.read, total: r.total, url: ctx.page.url };
+      const page = ctx.page, body = String(page.text || '').trim().length, n = page.comments.length;
+      if (body < 40 && !n && !SPECIAL.has(page.via)) { this.log?.('página casi sin texto', page.via || '?', body); return null; }
+      return { kind: 'web', segura: asked || SPECIAL.has(page.via) || body >= 600 || n >= 3, title: ctx.title, text: r.text, read: r.read, total: r.total, url: ctx.page.url };
     }
     const seen = await this.sense.readText(ctx.hwnd);
     if (seen.blocked) return null;
     const image = await this.sense.shot(ctx.hwnd);
     // Pudo cambiar la ventana o aparecer una contraseña mientras se leía.
     if (this.ctx?.key !== ctx.key || this.win?.secret || !image) return null;
-    return { kind: 'app', app: ctx.app, title: ctx.title, text: seen.text.slice(0, 8000), image };
+    return { kind: 'app', segura: asked, app: ctx.app, title: ctx.title, text: seen.text.slice(0, 8000), image };
   }
 
   async analyze(ctx, asked) {
@@ -121,11 +138,12 @@ export class Director {
     this.running.set(ctx.key, true);
     try {
       if (!this.afford('rapida', asked)) return;
-      const source = await this.source(ctx);
+      const source = await this.source(ctx, asked);
       if (!source) { this.attention.mark(ctx, this.now(), false); if (asked) this.say(ctx.kind === 'web' ? 'nada' : 'privada'); return; }
       this.log?.('consulta rápida', ctx.kind);
       const note = await this.claude().quick(source);
       this.log?.(note ? 'nota lista' : 'Claude no vio nada que anotar');
+      if (!note) { this.report.vacia = { at: this.now() }; this.changed?.(); }
       this.attention.mark(ctx, this.now());
       if (!note) { if (asked) this.say('nada'); return; }
       this.keep(ctx.key, { note, source, from: null });
@@ -137,6 +155,7 @@ export class Director {
     const id = createHash('sha256').update(key).digest('hex').slice(0, 16);
     this.notes.set(key, { ...entry, id, at: this.now() });
     if (this.notes.size > 200) this.notes.delete(this.notes.keys().next().value);
+    this.report.nota = { at: this.now() }; this.changed?.();
     this.trail.add({ id, note: entry.note, from: entry.from, source: entry.source.kind === 'web' ? { url: entry.source.url, title: entry.source.title } : entry.source.kind === 'app' ? { app: entry.source.app } : null, now: this.now() });
     this.saveTrail();
   }
@@ -165,6 +184,7 @@ export class Director {
     const code = e.code || 'interno';
     if (code === 'cancelada') return;
     this.log?.('fallo', code, e.detail || e.message);
+    this.report.fallo = { at: this.now(), code, detail: String(e.detail || '').slice(0, 300) }; this.changed?.();
     if (BLOCKING.has(code)) { this.quietUntil = this.now() + 30 * 60_000; return this.say(code, !asked); }
     const passing = ['red', 'servicio', 'limite'].includes(code);
     if (passing) this.quietUntil = this.now() + 60_000;
@@ -182,6 +202,11 @@ export class Director {
     if (s.paused || !this.win || ctx?.kind === 'propia') return;
     this.quietUntil = 0;
     if (ctx.kind === 'escritorio') { this.closed.delete('escritorio'); return this.showDesktop(); }
+    if (this.awaiting) { this.awaiting = null; return this.overlay.hide(); }
+    if (ctx.reason === 'esperando' || ctx.reason === 'dormida') { // puede estar a punto de llegar
+      this.awaiting = this.now() + 17_000; this.view = null;
+      return this.overlay.show({ clase: 'leyendo', texto: 'Esperando a la página…' });
+    }
     if (ctx.kind === 'nada') return ctx.reason === 'completa' ? undefined : this.say(ctx.reason);
     this.closed.delete(ctx.key);
     const saved = this.notes.get(ctx.key);
@@ -193,6 +218,7 @@ export class Director {
   }
 
   close() {
+    this.awaiting = null;
     if (this.view && this.view.key !== 'aviso' && this.ctx?.key) this.closed.add(this.ctx.key);
     this.view = this.view ? { key: 'cerrada' } : null;
     this.overlay.hide();
@@ -243,6 +269,7 @@ export class Director {
 
   // Tras cambiar ajustes se olvida lo que ya no debe estar en memoria.
   settingsChanged() {
+    this.awaiting = null;
     const s = this.store.settings;
     for (const [url] of this.pages) if (!s.consent || s.paused || !urlVerdict(url, s.sites).ok) this.pages.delete(url);
     this.quietUntil = 0; this.told.clear();

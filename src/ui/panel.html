@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'">
-<title>Margen</title>
+<title>D-Gather</title>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="panel.css">
 </head>
 <body>
 <nav aria-label="Secciones">
-  <div class="marca">Margen</div>
+  <div class="marca">D-Gather</div>
   <a href="#recorrido">Recorrido</a>
   <a href="#ajustes">Ajustes</a>
   <button id="pausa" type="button" class="quieto"></button>
+  <div id="version" class="version"></div>
 </nav>
 <main>
   <section id="recorrido" hidden>
@@ -24,10 +25,15 @@
     <div id="inicio" class="bloque"></div>
 
     <div class="bloque">
+      <h2>Estado</h2>
+      <dl id="informe" class="atajos informe"></dl>
+    </div>
+
+    <div class="bloque">
       <h2>Gasto</h2>
       <p id="gasto"></p>
       <label class="campo">Tope al mes, en dólares <input id="cap" type="number" min="0" max="1000" step="1" inputmode="numeric"></label>
-      <p class="nota">Al llegar al tope, Margen deja de hacer notas hasta el mes siguiente.</p>
+      <p class="nota">Al llegar al tope, D-Gather deja de hacer notas hasta el mes siguiente.</p>
     </div>
 
     <div class="bloque">
@@ -42,7 +48,7 @@
 
     <div class="bloque">
       <h2>General</h2>
-      <label class="opcion"><input id="autostart" type="checkbox"> Abrir Margen al iniciar Windows</label>
+      <label class="opcion"><input id="autostart" type="checkbox"> Abrir D-Gather al iniciar Windows</label>
       <label class="opcion"><input id="inCaptures" type="checkbox"> Mostrar las notas en capturas y al compartir pantalla</label>
       <p class="nota">Si activas lo segundo, la nota ya no se aparta sola cuando aparece contenido debajo.</p>
       <dl id="atajos" class="atajos"></dl>

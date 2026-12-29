@@ -42,24 +42,26 @@ export function statsUnder(map, screen, rect) {
 }
 
 export const FREE = 0.16;
+export const TOUCH = 0.008; // parte de la nota que puede caer sobre texto o dibujos
 
 // screen: pantalla completa; area: zona permitida; sizes: de mayor a menor; avoid: rectángulos vetados
 export function pickSpot({ map, screen, area, sizes, avoid = [], prev = null, margin = 20, step = 20 }) {
   const cw = screen.w / map.cols, ch = screen.h / map.rows;
   const sum = new Float64Array((map.cols + 1) * (map.rows + 1));
-  const W = map.cols + 1;
+  const W = map.cols + 1, marks = new Float64Array(sum.length);
   for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
     const c = map.cells[y * map.cols + x].busy;
+    marks[(y + 1) * W + x + 1] = (c > 0.2 ? 1 : 0) + marks[y * W + x + 1] + marks[(y + 1) * W + x] - marks[y * W + x];
     sum[(y + 1) * W + x + 1] = (c > 0.25 ? c + 0.5 : c) + sum[y * W + x + 1] + sum[(y + 1) * W + x] - sum[y * W + x];
   }
-  // Cuenta también una franja alrededor para no quedar pegada a un texto.
-  const AIR = 12;
-  const busy = (note) => {
-    const r = { x: note.x - AIR, y: note.y - AIR, w: note.w + AIR * 2, h: note.h + AIR * 2 };
+  const share = (t, r) => {
     const x0 = Math.max(0, Math.floor((r.x - screen.x) / cw)), x1 = Math.min(map.cols, Math.ceil((r.x + r.w - screen.x) / cw));
     const y0 = Math.max(0, Math.floor((r.y - screen.y) / ch)), y1 = Math.min(map.rows, Math.ceil((r.y + r.h - screen.y) / ch));
-    return (sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0]) / Math.max(1, (x1 - x0) * (y1 - y0));
+    return (t[y1 * W + x1] - t[y0 * W + x1] - t[y1 * W + x0] + t[y0 * W + x0]) / Math.max(1, (x1 - x0) * (y1 - y0));
   };
+  // Cuenta también una franja alrededor para no quedar pegada a un texto.
+  const AIR = 12;
+  const busy = (n) => share(sum, { x: n.x - AIR, y: n.y - AIR, w: n.w + AIR * 2, h: n.h + AIR * 2 });
   let fallback = null;
   for (let s = 0; s < sizes.length; s++) {
     const { w, h } = sizes[s];
@@ -68,17 +70,17 @@ export function pickSpot({ map, screen, area, sizes, avoid = [], prev = null, ma
     for (let y = area.y + margin; y <= maxY; y += step) for (let x0 = area.x + margin; x0 <= maxX + step - 1; x0 += step) {
       const x = Math.min(x0, maxX);
       const r = { x, y, w, h };
-      const b = busy(r);
+      const b = busy(r), touch = share(marks, r); // la media diluye unas pocas palabras; esto no
       const hit = avoid.reduce((t, a) => t + overlap(r, a), 0) / (w * h);
       const right = 1 - (x - area.x) / Math.max(1, area.w - w);
       const edge = Math.min(x - area.x, area.x + area.w - x - w) / area.w;
       const top = (y - area.y) / Math.max(1, area.h);
       const same = prev && Math.abs(prev.x - x) < step && Math.abs(prev.y - y) < step ? -0.05 : 0;
-      const score = b + hit * 3 + right * 0.03 + edge * 0.12 + top * 0.02 + same;
-      if (!best || score < best.score) best = { ...r, score, busy: b, hit, size: s };
+      const score = b + touch * 4 + hit * 3 + right * 0.03 + edge * 0.12 + top * 0.02 + same;
+      if (!best || score < best.score) best = { ...r, score, busy: b, touch, hit, size: s };
     }
     if (!best) continue;
-    if (best.busy <= FREE && best.hit === 0) return { ...best, free: true };
+    if (best.busy <= FREE && best.touch <= TOUCH && best.hit === 0) return { ...best, free: true };
     if (!fallback || best.score <= fallback.score || s === sizes.length - 1) fallback = best;
   }
   return fallback && { ...fallback, free: false };

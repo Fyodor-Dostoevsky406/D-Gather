@@ -39,9 +39,9 @@ li svg { margin-top: 2px; }
 .hilo:hover svg { transform: translateX(3px); }
 .hilo span { display: block; font-size: 13px; }
 
-.pie { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; min-height: 24px; }
+.pie { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 12px; font-size: 13px; min-height: 24px; }
 .pie .meta { margin-left: auto; font-size: 12px; text-align: right; }
-.orden { color: var(--accent); font-weight: 500; text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color .15s; }
+.orden { white-space: nowrap; color: var(--accent); font-weight: 500; text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color .15s; }
 .orden:hover { text-decoration-color: currentColor; }
 .etapa { color: var(--accent); animation: latido 1.6s ease-in-out infinite; }
 @keyframes latido { 50% { opacity: .45; } }

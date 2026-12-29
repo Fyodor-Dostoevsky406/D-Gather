@@ -1,5 +1,5 @@
 // Lectores de página. Devuelven texto; nunca nombres de usuario, formularios ni campos.
-var MargenRead = (() => {
+var PageRead = (() => {
   const clean = (s) => String(s || '').replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
 
@@ -39,6 +39,16 @@ var MargenRead = (() => {
       text: clean(post?.querySelector('[slot="text-body"]')?.textContent), comments, totalComments: Number(post?.getAttribute('comment-count')) || comments.length };
   }
 
+  // Portada, comunidad o búsqueda de Reddit: los títulos que se están viendo.
+  function redditList(doc, loc) {
+    if (!/(^|\.)reddit\.com$/.test(loc.hostname)) return null;
+    const posts = [...doc.querySelectorAll('shreddit-post')].slice(0, 40).map((p) => {
+      const t = clean(p.getAttribute('post-title')); if (!t) return '';
+      return `- ${t} (${p.getAttribute('subreddit-prefixed-name') || 'Reddit'}, ${p.getAttribute('score') || 0} votos, ${p.getAttribute('comment-count') || 0} comentarios)`;
+    }).filter(Boolean);
+    return posts.length ? { via: 'reddit-lista', section: 'Reddit', heading: doc.title, text: 'Publicaciones a la vista:\n' + posts.join('\n'), comments: [], totalComments: 0 } : null;
+  }
+
   function hackerNews(doc, loc) {
     if (loc.hostname !== 'news.ycombinator.com' || loc.pathname !== '/item') return null;
     const comments = [...doc.querySelectorAll('tr.comtr')].map((tr) => ({
@@ -65,11 +75,22 @@ var MargenRead = (() => {
     const tight = spots.filter((s) => s[1] > 400 && s[1] >= best * 0.8).sort((a, b) => a[0].getBoundingClientRect().width - b[0].getBoundingClientRect().width)[0];
     return tight ? tight[0] : doc.body;
   }
+  // Páginas hechas sin párrafos: el texto suelto que se ve, sin campos ni nombres de usuario reconocibles.
+  function loose(root) {
+    const walk = root.ownerDocument.createTreeWalker(root, 4), out = []; let last = '', size = 0;
+    for (let n = walk.nextNode(); n && size < 20000; n = walk.nextNode()) {
+      const t = clean(n.nodeValue).replace(/(^|\s)(?:@|\/?u\/)[\w.-]+/g, '$1').trim();
+      if (t.length < 3 || t === last || n.parentElement.closest(SKIP + ',[contenteditable]') || !shown(n.parentElement)) continue;
+      out.push(t); last = t; size += t.length;
+    }
+    return out.join('\n');
+  }
   function article(doc, loc) {
     const main = mainOf(doc);
-    const text = [...main.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre,dd,dt,td,figcaption')]
+    let text = [...main.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,pre,dd,dt,td,figcaption')]
       .filter((el) => !el.closest(SKIP) && !el.closest(COMMENT) && !el.parentElement.closest('li,blockquote,td'))
       .map((el) => clean(el.textContent)).filter((t) => t.length > 1).join('\n').slice(0, 120000);
+    if (text.length < 400) text = loose(doc.body) || text;
     const comments = [...doc.querySelectorAll(COMMENT)].filter((c) => !c.parentElement.closest(COMMENT)).slice(0, 300)
       .map((c) => ({ text: clean(c.textContent).slice(0, 1200), depth: 0 })).filter((c) => c.text.length > 20);
     return { via: 'articulo', section: loc.hostname.replace(/^www\./, ''), heading: clean(doc.querySelector('h1')?.textContent) || doc.title, text, comments, totalComments: comments.length };
@@ -83,9 +104,9 @@ var MargenRead = (() => {
 
   async function page(doc, loc, get) {
     if (sensitive(doc)) return { sensitive: true };
-    const special = await reddit(doc, loc, get) || hackerNews(doc, loc) || youtube(doc, loc);
+    const special = await reddit(doc, loc, get) || redditList(doc, loc) || hackerNews(doc, loc) || youtube(doc, loc);
     return special || article(doc, loc);
   }
   return { page, column, sensitive, flattenReddit };
 })();
-if (typeof module !== 'undefined') module.exports = MargenRead;
+if (typeof module !== 'undefined') module.exports = PageRead;

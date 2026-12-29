@@ -111,6 +111,74 @@ test('un fallo que no es pasajero se avisa una vez, aunque nadie lo pida', async
 });
 test('un aviso desaparece al cambiar de ventana', async () => {
   const r = rig(); await r.stay({ ...r.app('msedge', 'Página que no llegó - Personal: Microsoft\u200b Edge') }, 500);
-  r.d.lookNow(); assert.equal(r.shown.at(-1).titulo, 'Aún no me llegó esta página'); await r.stay({ ...r.app('msedge', 'Página que no llegó - Personal: Microsoft\u200b Edge') }, 1000); assert.equal(r.overlay.visible, true);
+  const w = { ...r.app('msedge', 'Página que no llegó - Personal: Microsoft\u200b Edge') };
+  r.d.lookNow(); await r.stay(w, 19000); assert.equal(r.shown.at(-1).titulo, 'Aún no me llegó esta página'); await r.stay(w, 1000); assert.equal(r.overlay.visible, true);
   await r.stay({ ...r.app('Discord'), hwnd: 77 }, 500); assert.equal(r.overlay.visible, false);
+});
+test('reconoce la página aunque el navegador escriba su título de una forma desconocida', async () => {
+  const t = 'Clasificación: cómo han cambiado las calificaciones de confiabilidad de los autos desde 2025-2027 : r/whatcarshouldIbuy';
+  for (const fin of [' および他 6 ページ - 個人 - Microsoft\u200b Edge', ' и ещё 6 страниц — Личный: Microsoft\u200b Edge', ' + 6 - Área de trabajo «Casa» - Microsoft Edge Beta', ' - Google Chrome (perfil 2)']) {
+    const r = rig(); r.page('https://www.reddit.com/r/whatcarshouldIbuy/comments/1/x/', t);
+    await r.stay({ ...r.app('msedge', t + fin) }, 3000);
+    assert.equal(r.shown[0]?.clase, 'nota', fin);
+  }
+});
+test('entre dos títulos parecidos elige el completo, y no inventa si falta', async () => {
+  const r = rig(); r.page('https://a.com/1', 'Química orgánica'); r.page('https://a.com/2', 'Química orgánica avanzada');
+  await r.stay(r.app('msedge', 'Química orgánica avanzada さらに 2 - 個人 - Microsoft Edge'), 3000); assert.match(r.calls[0][1].url, /a\.com\/2/);
+  const s = rig(); s.page('https://a.com/1', 'Química orgánica'); await s.stay(s.app('msedge', 'Química orgánica avanzada - 個人 - Microsoft Edge'), 3000); assert.equal(s.shown.length, 0);
+});
+test('si pides la nota antes de que llegue la página, la espera y la muestra sola', async () => {
+  const r = rig(), t = 'Una página que tarda en llegar', w = { ...r.app('msedge', t + ' - Personal: Microsoft\u200b Edge') };
+  r.d.onView({ url: 'https://a.com/otra', title: 'Otra', visible: false });
+  await r.stay(w, 500); r.d.lookNow(); assert.equal(r.shown.at(-1).clase, 'leyendo');
+  await r.stay(w, 4000); assert.equal(r.shown.at(-1).clase, 'leyendo');
+  r.page('https://a.com/1', t); await r.stay(w, 1000); assert.equal(r.shown.at(-1).clase, 'nota'); assert.equal(r.calls.length, 1);
+});
+test('si la página no llega, dice si es la extensión la que calla', async () => {
+  const w = (r) => r.app('msedge', 'Página que no llega - Personal: Microsoft\u200b Edge');
+  const r = rig(); r.tick(60000); await r.stay(w(r), 500); r.d.lookNow(); await r.stay(w(r), 20000);
+  assert.equal(r.shown.at(-1).titulo, 'El navegador no me habla');
+  const s = rig(); s.tick(60000); await s.stay(w(s), 500); s.d.lookNow();
+  for (let i = 0; i < 40; i++) { s.d.onView({ url: 'https://a.com/otra', title: 'Otra', visible: true }); await s.stay(w(s), 0); }
+  assert.equal(s.shown.at(-1).titulo, 'Aún no me llegó esta página');
+});
+test('el estado cuenta lo último que llegó, lo último que se escribió y el último fallo', async () => {
+  const r = rig(); assert.deepEqual(r.d.report, {});
+  r.page('https://a.com/1', 'Uno'); assert.equal(r.d.report.pagina.comentarios, 1); await r.stay(r.web('Uno')); assert.ok(r.d.report.nota.at);
+  r.ai.quick = async () => { throw Object.assign(new Error(), { code: 'peticion', detail: '400 algo' }); };
+  r.page('https://a.com/2', 'Dos'); await r.stay(r.web('Dos')); assert.equal(r.d.report.fallo.code, 'peticion'); assert.equal(r.d.report.fallo.detail, '400 algo');
+  assert.ok(!JSON.stringify(r.d.report).includes('a.com'));
+});
+test('una página con contenido o pedida a mano no depende de que a Claude le interese', async () => {
+  const r = rig(), ver = async (url, title, over, ask) => { r.d.onView({ url, title, visible: true }); r.d.onPage({ url, title, text: 'x', comments: [], totalComments: 0, via: 'articulo', ...over }); await r.stay(r.web(title), 500); if (ask) r.d.lookNow(); await r.stay(r.web(title), 3000); return r.calls.at(-1)?.[1]; };
+  assert.equal((await ver('https://www.reddit.com/r/a/comments/1/x/', 'Hilo', { via: 'reddit', comments: [{ text: 'c' }], totalComments: 9 })).segura, true);
+  assert.equal((await ver('https://www.youtube.com/watch?v=1', 'Vídeo', { via: 'youtube', text: 'Descripción corta' })).segura, true);
+  assert.equal((await ver('https://a.com/largo', 'Largo', { text: 'palabra '.repeat(120) })).segura, true);
+  assert.equal((await ver('https://a.com/corto', 'Corto', { text: 'Una página con apenas dos frases. No da para mucho, pero algo dice.' })).segura, false);
+  assert.equal((await ver('https://a.com/pedido', 'Pedido', { text: 'Una página con apenas dos frases. No da para mucho, pero algo dice.' }, true)).segura, true);
+});
+test('una página vacía no se consulta, y queda anotado por qué', async () => {
+  const r = rig(), lines = []; r.d.log = (...p) => lines.push(p.join(' '));
+  r.d.onView({ url: 'https://a.com/v', title: 'Vacía', visible: true }); r.d.onPage({ url: 'https://a.com/v', title: 'Vacía', text: '', comments: [], totalComments: 0 });
+  await r.stay(r.web('Vacía'), 4000); assert.equal(r.calls.length, 0); assert.ok(lines.some((l) => /casi sin texto/.test(l))); assert.ok(!lines.join().includes('Vacía') && !lines.join().includes('a.com'));
+});
+test('en una página excluida dice que no la lee, no que no ha llegado', async () => {
+  const r = rig(), t = 'Entrar en tu cuenta', w = r.app('msedge', t + ' y 3 páginas más - Personal: Microsoft\u200b Edge');
+  r.d.onView({ url: 'https://github.com/login/device', title: t, visible: true }); await r.stay(w, 500); r.d.lookNow();
+  assert.equal(r.shown.at(-1).titulo, 'Esto no lo leo'); assert.equal(r.calls.length, 0);
+});
+test('si no reconoce la ventana, el registro dice cuánto se parecían los títulos sin copiarlos', async () => {
+  const r = rig(), lines = []; r.d.log = (...p) => lines.push(p.join(' '));
+  r.page('https://a.com/1', 'Recetas de pan con masa madre'); await r.stay(r.app('msedge', 'Recetas de pan sin gluten - Personal: Microsoft\u200b Edge'), 500);
+  assert.ok(lines.some((l) => /coinciden 15 de 29/.test(l)), lines.join('\n')); assert.ok(!lines.join().includes('Recetas'));
+});
+test('una página leída a medio cargar se vuelve a leer, y entonces sale su nota', async () => {
+  const r = rig(), u = 'https://a.com/lenta', v = { url: u, title: 'Lenta', visible: true };
+  assert.equal(r.d.onView(v).leer, true); r.d.onPage({ ...v, via: 'articulo', text: 'Cargando', comments: [] }); await r.stay(r.web('Lenta'), 4000); assert.equal(r.calls.length, 0);
+  assert.equal(r.d.onView(v).leer, false); r.tick(15000); assert.equal(r.d.onView(v).leer, true);
+  r.d.onPage({ ...v, via: 'articulo', text: 'palabra '.repeat(200), comments: [] }); await r.stay(r.web('Lenta'), 4000); assert.equal(r.shown.at(-1)?.clase, 'nota');
+  r.tick(60000); assert.equal(r.d.onView(v).leer, false);
+  for (let i = 0; i < 9; i++) { const w = { url: 'https://a.com/vacia', title: 'V', visible: true }; if (r.d.onView(w).leer) r.d.onPage({ ...w, text: '', comments: [] }); r.tick(15000); }
+  assert.equal(r.d.onView({ url: 'https://a.com/vacia', title: 'V', visible: true }).leer, false);
 });

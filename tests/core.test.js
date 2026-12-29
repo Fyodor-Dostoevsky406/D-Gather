@@ -77,6 +77,14 @@ test('hueco: si a la derecha hay contenido usa la izquierda', () => {
   const s = pickSpot({ map, screen, area, sizes: [{ w: 340, h: 560 }] });
   assert.equal(s.free, true); assert.ok(s.x + s.w <= 444);
 });
+test('hueco: no pisa un menú de textos sueltos si hay sitio limpio más estrecho', () => {
+  // Reddit a 1920: menú a la izquierda, publicación en el centro, barra lateral y un margen libre de 283 px a la derecha.
+  const text = (x, y, x0, x1) => x * 4 >= x0 && x * 4 < x1 && y * 4 > 130 && (y * 4) % 80 < 14;
+  const map = busyMap(picture(480, 270, (x, y) => (text(x, y, 24, 200) || (x * 4 >= 545 && x * 4 < 1617) ? 20 + noise(x, y) : 20)));
+  const sizes = [{ w: 348, h: 648 }, { w: 252, h: 799 }, { w: 348, h: 525 }, { w: 252, h: 675 }, { w: 348, h: 153 }];
+  const s = pickSpot({ map, screen, area, sizes, avoid: [{ x: 545, y: 0, w: 732, h: 1032 }] });
+  assert.equal(s.free, true); assert.equal(s.size, 1); assert.ok(s.x >= 1617 || (s.x >= 200 && s.x + s.w <= 545), String(s.x));
+});
 test('hueco: respeta zonas vetadas aunque estén vacías', () => {
   const map = busyMap(picture(480, 270, () => 30));
   const s = pickSpot({ map, screen, area, sizes: [{ w: 340, h: 560 }], avoid: [{ x: 600, y: 0, w: 1320, h: 1080 }] });
@@ -116,7 +124,7 @@ test('nota: un hilo cercano y uno inesperado, textos acotados', () => {
   const h = (titulo, distancia) => ({ titulo, puente: 'p', distancia });
   const n = cleanQuick(raw({ esencia: 'palabra '.repeat(200), hilos: [h('a', 'cercano'), h('b', 'cercano'), h('c', 'inesperado')] }));
   assert.deepEqual(n.hilos.map((x) => x.titulo), ['a', 'c']);
-  assert.ok(n.esencia.length <= 261 && n.esencia.endsWith('…'));
+  assert.ok(n.esencia.length <= 351 && n.esencia.endsWith('…'));
 });
 
 test('atención: espera a que te detengas, analiza una vez y recuerda', () => {
@@ -165,4 +173,10 @@ test('recorrido: propone el último hilo sin tirar, primero el inesperado', () =
   t.add({ id: '2', note: { ...note, titulo: 'Cristales', hilos: [] }, from: { id: '1', hilo: 'Helados' }, now: 2 });
   assert.equal(t.loose().hilo.titulo, 'Convección');
   t.clear(); assert.equal(t.loose(), null);
+});
+test('nota: si Claude se alarga, no se pierde el dato ni queda una frase a medias', () => {
+  const real = 'Un ranking de fiabilidad para modelos 2027 se basa sobre todo en predicciones y en encuestas a socios, no en datos reales de esos coches. Los usuarios lo discuten: muchos lo ven como poco fiable, y los datos de inspección técnica y de grúas de carretera cuentan otra historia.';
+  assert.equal(cleanQuick(raw({ esencia: real })).esencia, real);
+  const larga = cleanQuick(raw({ esencia: real + ' ' + 'Sigue otra frase bastante larga que ya no cabe en la nota. '.repeat(4) })).esencia;
+  assert.ok(larga.startsWith(real) && larga.endsWith('.') && larga.length <= 350, larga);
 });

@@ -30,9 +30,11 @@ function comentario(c) {
 }
 
 const TALLAS = {
-  completa: { conceptos: 9, comentarios: 9, puente: true, contexto: true },
-  media: { conceptos: 1, comentarios: 2, puente: false, contexto: true },
-  breve: { conceptos: 0, comentarios: 0, puente: false, contexto: true },
+  completa: { conceptos: 9, comentarios: 9, puente: true, hilos: true },
+  media: { conceptos: 1, comentarios: 2, puente: false, hilos: true },
+  comentada: { conceptos: 0, comentarios: 3, puente: false, hilos: true }, // sin sitio para todo, mandan los comentarios
+  esencial: { conceptos: 0, comentarios: 2, puente: false, hilos: false },
+  breve: { conceptos: 0, comentarios: 0, puente: false, hilos: false },
 };
 function construir(d, variante) {
   if (d.clase === 'leyendo') return [h('div', { class: 'cabeza' }, h('h1', { class: 'etapa' }, d.texto))];
@@ -43,14 +45,14 @@ function construir(d, variante) {
   if (variante === 'linea') return [cabeza(n.titulo, orden('abrir', null, { class: 'icono', label: 'Abrir la nota' }, dibujo('abrir')))];
   const t = TALLAS[variante] || TALLAS.completa;
   const conceptos = n.conceptos.slice(0, t.conceptos), comentarios = n.comentarios.slice(0, t.comentarios);
-  const recortada = conceptos.length < n.conceptos.length || comentarios.length < n.comentarios.length;
+  const recortada = conceptos.length < n.conceptos.length || comentarios.length < n.comentarios.length || (!t.hilos && n.hilos.length > 0);
   return [
     cabeza(n.titulo), h('p', { class: 'esencia' }, n.esencia),
-    t.contexto && n.contexto && h('div', {}, h('h2', {}, 'Contexto'), h('p', {}, n.contexto)),
+    n.contexto && h('div', {}, h('h2', {}, 'Contexto'), h('p', {}, n.contexto)),
     conceptos.length && h('div', {}, h('h2', {}, conceptos.length > 1 ? 'Ideas clave' : 'Idea clave'),
       ...conceptos.map((c) => h('div', { class: 'concepto' }, h('p', {}, h('b', {}, c.termino + '. '), c.explicacion), c.analogia && h('p', { class: 'analogia' }, c.analogia)))),
     comentarios.length && h('div', {}, h('h2', {}, d.meta ? 'En los comentarios' : 'Lo que se afirma'), h('ul', {}, ...comentarios.map(comentario))),
-    variante !== 'breve' && n.hilos.length && h('div', {}, h('h2', {}, 'Tira del hilo'), ...n.hilos.map((x) => hilo(x, null, t.puente))),
+    t.hilos && n.hilos.length > 0 && h('div', {}, h('h2', {}, 'Tira del hilo'), ...n.hilos.map((x) => hilo(x, null, t.puente))),
     h('div', { class: 'pie' }, d.volver && orden('volver', null, { class: 'orden' }, 'Volver'),
       recortada && orden('abrir', null, { class: 'orden' }, 'Ver todo'),
       n.nivel === 'rapida' && orden('profundizar', null, { class: 'orden', id: 'profundizar' }, 'Profundizar'), d.meta && h('span', { class: 'meta' }, d.meta)),
@@ -60,7 +62,7 @@ const clases = (d, v) => `nota ${v === 'linea' ? 'linea' : ''} ${v === 'abierta'
 
 margen.on('medir', async ({ id, data }) => {
   await document.fonts.ready;
-  const lista = data.clase !== 'nota' ? ['completa'] : data.abierta ? ['abierta'] : ['completa', 'media', 'breve', 'linea', 'abierta'];
+  const lista = data.clase !== 'nota' ? ['completa'] : data.abierta ? ['abierta'] : ['completa', 'media', 'comentada', 'esencial', 'breve', 'linea', 'abierta'];
   const medidas = [];
   for (const v of lista) for (const w of ANCHO[v] ? [ANCHO[v]] : [348, ESTRECHA]) {
     const caja = h('div', { class: clases(data, v) }, ...construir(data, v));

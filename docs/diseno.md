@@ -1,4 +1,6 @@
-# Margen: diseño aprobado (28-12-2026)
+# D-Gather: diseño aprobado (28-12-2026)
+
+Se llamó Margen hasta la versión 1.0.1.
 
 ## Para qué
 Un acompañante de lectura para el escritorio. Entiende lo que hay delante, adelanta lo valioso,

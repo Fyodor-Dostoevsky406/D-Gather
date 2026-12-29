@@ -39,6 +39,8 @@ textarea { display: block; width: 100%; margin-top: 5px; resize: vertical; font-
 input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); }
 .atajos { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin-top: 16px; }
 .atajos dd { margin: 0; }
+.informe dt { color: var(--text); }
+.version { padding: 6px 10px 0; font-size: 13px; }
 kbd { font: inherit; font-size: 13px; color: var(--text); border: 1px solid var(--borde); border-radius: 6px; padding: 1px 7px; }
 
 .paso { display: grid; grid-template-columns: 22px 1fr; gap: 12px; padding: 14px 0; }

@@ -1,4 +1,4 @@
-// Ayudante de Margen: informa de la ventana activa y lee su texto accesible. No envía nada a internet.
+// Ayudante de D-Gather: informa de la ventana activa y lee su texto accesible. No envía nada a internet.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
