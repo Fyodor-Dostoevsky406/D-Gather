@@ -92,3 +92,25 @@ test('una ventana ilegible no frena a otras del mismo programa, y pedir de nuevo
   r.d.close(); r.d.lookNow(); assert.equal(r.calls.length, 1); r.d.close();
   r.tick(120000); r.d.lookNow(); await new Promise((x) => setTimeout(x, 5)); assert.equal(r.calls.length, 2); assert.equal(r.shown.at(-1).clase, 'nota');
 });
+test('reconoce la página en Edge en español, con varias pestañas y perfil', async () => {
+  const t = '¿Cómo logran estos dos países seguir siendo de los más irrelevantes del mundo, a pesar de ser tan ricos y desarrollados? : r/howislivingthere';
+  for (const fin of [' y 7 páginas más - Personal: Microsoft\u200b Edge', ' y 1 página más - Personal: Microsoft\u200b Edge', ' - Personal: Microsoft\u200b Edge', ' - Trabajo - Microsoft\u200b Edge', ' and 6 more pages - Personal - Microsoft\u200b Edge', ' - Google Chrome', '']) {
+    const r = rig(); r.page('https://www.reddit.com/r/howislivingthere/comments/1/x/', t);
+    await r.stay({ ...r.app('msedge', t + fin) }, 3000);
+    assert.equal(r.shown.length, 1, fin); assert.equal(r.shown[0].clase, 'nota');
+  }
+});
+test('no confunde una página con otra de título parecido', async () => {
+  const r = rig(); r.page('https://a.com/1', 'Reddit'); r.page('https://a.com/2', 'Tema');
+  for (const w of ['Reddit - Un hilo distinto - Personal: Microsoft\u200b Edge', 'Tema 2 de química - Personal: Microsoft\u200b Edge', 'Temario - Google Chrome']) { await r.stay(r.app('msedge', w), 3000); assert.equal(r.shown.length, 0, w); }
+});
+test('un fallo que no es pasajero se avisa una vez, aunque nadie lo pida', async () => {
+  const r = rig(); r.ai.quick = async () => { throw Object.assign(new Error(), { code: 'peticion' }); };
+  r.page('https://a.com/1', 'Uno'); r.page('https://a.com/2', 'Dos'); await r.stay(r.web('Uno')); await r.stay(r.web('Dos'));
+  assert.equal(r.shown.length, 1); assert.equal(r.shown[0].clase, 'aviso');
+});
+test('un aviso desaparece al cambiar de ventana', async () => {
+  const r = rig(); await r.stay({ ...r.app('msedge', 'Página que no llegó - Personal: Microsoft\u200b Edge') }, 500);
+  r.d.lookNow(); assert.equal(r.shown.at(-1).titulo, 'Aún no me llegó esta página'); await r.stay({ ...r.app('msedge', 'Página que no llegó - Personal: Microsoft\u200b Edge') }, 1000); assert.equal(r.overlay.visible, true);
+  await r.stay({ ...r.app('Discord'), hwnd: 77 }, 500); assert.equal(r.overlay.visible, false);
+});

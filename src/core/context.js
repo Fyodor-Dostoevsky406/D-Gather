@@ -1,15 +1,18 @@
 import { cleanUrl } from './privacy.js';
 
-const SUFFIX = / (?:- |— )(?:Google Chrome|Chromium|Brave|Opera|Vivaldi|Mozilla Firefox|(?:[^-—]+ - )?Microsoft\u200b? Edge).*$/;
+// Lo que añade el navegador tras el título de la página, ya en minúsculas. Edge pone el número de pestañas y el perfil:
+// «Título y 7 páginas más - Personal: Microsoft Edge».
+const TABS = '(?: (?:y|and|et|und|e|en) [^-—]*?\\d+[^-—]*?(?:p[áa]ginas?|pages?|seiten?|pagin[ae])[^-—]*?)?';
+const TAIL = new RegExp(`^${TABS} [-—] (?:google chrome|chromium|brave|opera|vivaldi|mozilla firefox|(?:[^-—]+(?: - |: ))?microsoft edge)(?: [-—(].*)?$`);
 const flat = (s) => String(s || '').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e]/g, '').replace(/^\(\d+\+?\)\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 export const FRESH = 6 * 3600_000;
 
 // Une la ventana activa con la página que envió la extensión.
 export function matchPage(windowTitle, pages, now) {
-  const title = flat(String(windowTitle || '').replace(SUFFIX, ''));
+  const title = flat(windowTitle);
   if (!title) return null;
-  const live = pages.filter((p) => now - p.at < FRESH && p.visible).sort((a, b) => b.at - a.at);
-  const exact = live.find((p) => flat(p.title) === title);
+  const live = pages.filter((p) => now - p.at < FRESH && p.visible && flat(p.title)).sort((a, b) => b.at - a.at);
+  const exact = live.find((p) => { const t = flat(p.title); return title === t || (title.startsWith(t) && TAIL.test(title.slice(t.length))); });
   if (exact) return exact;
   // Las aplicaciones web instaladas anteponen su nombre: «Reddit - título».
   return live.find((p) => flat(p.title).length > 12 && title.endsWith(flat(p.title))) || null;

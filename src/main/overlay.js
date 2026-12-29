@@ -4,10 +4,9 @@ import path from 'node:path';
 import { busyMap, pickSpot, statsUnder, FREE } from '../core/placement.js';
 import { inkFor } from '../core/ink.js';
 
-const WIDE = 348, OPEN = 420, LINE = 300;
 export function createOverlay({ dir, sense, inCaptures }) {
   const win = new BrowserWindow({
-    width: WIDE, height: 200, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false,
+    width: 348, height: 200, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false,
     maximizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Margen · nota',
     webPreferences: { preload: path.join(dir, 'preload.cjs'), sandbox: true, contextIsolation: true, backgroundThrottling: false },
   });
@@ -48,12 +47,12 @@ export function createOverlay({ dir, sense, inCaptures }) {
     const mine = ++turn;
     await ready;
     payload = data; open = Boolean(opts.open); bad = 0;
-    const heights = await ask('medir', { ...data, abierta: open });
+    const medidas = await ask('medir', { ...data, abierta: open });
     if (mine !== turn) return;
     const p = place(), map = await look(p);
     if (mine !== turn || !map) return;
-    const sizes = open ? [{ w: OPEN, h: Math.min(heights.abierta, p.area.h - 40), v: 'abierta' }]
-      : Object.entries(heights).filter(([v]) => v !== 'abierta').map(([v, h]) => ({ w: v === 'linea' ? LINE : WIDE, h, v })).filter((s) => s.h <= p.area.h - 40);
+    const tall = p.area.h - 40;
+    const sizes = open ? medidas.map((m) => ({ ...m, h: Math.min(m.h, tall) })) : medidas.filter((m) => m.v !== 'abierta' && m.h <= tall);
     const found = pickSpot({ map, screen: p.full, area: p.area, sizes, avoid: p.avoid });
     if (!found) return;
     paint(map, p, found, sizes[found.size].v);
@@ -97,7 +96,7 @@ export function createOverlay({ dir, sense, inCaptures }) {
     stage: (text) => win.webContents.send('etapa', text),
     hide() { turn++; spot = null; if (!visible) return; visible = false; setMouse(false); win.webContents.send('ocultar'); const t = turn; setTimeout(() => { if (t === turn && !visible) win.hide(); }, 170); },
     setScene: (s) => { scene = s; },
-    onMeasured: ({ id, heights }) => { waiting.get(id)?.(heights); waiting.delete(id); },
+    onMeasured: ({ id, medidas }) => { waiting.get(id)?.(medidas); waiting.delete(id); },
     onMouse: (over) => { if (!open) setMouse(Boolean(over)); },
     refreshCapture: () => win.setContentProtection(!inCaptures()),
     destroy: () => { clearInterval(timer); win.destroy(); },

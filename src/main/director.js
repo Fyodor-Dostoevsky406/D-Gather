@@ -44,6 +44,7 @@ export class Director {
   onPage(p) {
     if (!urlVerdict(p.url, this.store.settings.sites).ok || !this.store.settings.consent) return {};
     this.pages.set(p.url, { ...p, comments: Array.isArray(p.comments) ? p.comments.slice(0, 2000) : [], visible: true, at: this.now() });
+    this.log?.('página recibida', p.via || '?', `texto ${String(p.text || '').length}`, `comentarios ${Array.isArray(p.comments) ? p.comments.length : 0} de ${p.totalComments || 0}`);
     if (this.pages.size > 60) this.pages.delete(this.pages.keys().next().value);
     return {};
   }
@@ -78,7 +79,11 @@ export class Director {
     const ctx = !s.consent || s.paused ? { kind: 'nada', reason: 'pausa' } : this.context(win);
     const before = this.ctx?.key;
     this.ctx = ctx; ctx.idle = win.idle;
-    if (ctx.key !== before) { this.view = null; this.overlay.hide(); }
+    if (ctx.reason === 'esperando' && this.lastReason !== 'esperando') this.log?.('ventana del navegador sin página reconocida; páginas en memoria:', this.pages.size);
+    this.lastReason = ctx.reason;
+    const where = `${win.hwnd}|${win.title}`, moved = where !== this.where;
+    this.where = where;
+    if (ctx.key !== before || (moved && this.view?.key === 'aviso')) { this.view = null; this.overlay.hide(); }
     this.overlay.setScene({ win, column: ctx.page?.column, desktop: ctx.kind === 'escritorio' });
     if (ctx.kind === 'nada') return;
     if (ctx.kind === 'escritorio') return this.showDesktop();
@@ -118,7 +123,9 @@ export class Director {
       if (!this.afford('rapida', asked)) return;
       const source = await this.source(ctx);
       if (!source) { this.attention.mark(ctx, this.now(), false); if (asked) this.say(ctx.kind === 'web' ? 'nada' : 'privada'); return; }
+      this.log?.('consulta rápida', ctx.kind);
       const note = await this.claude().quick(source);
+      this.log?.(note ? 'nota lista' : 'Claude no vio nada que anotar');
       this.attention.mark(ctx, this.now());
       if (!note) { if (asked) this.say('nada'); return; }
       this.keep(ctx.key, { note, source, from: null });
@@ -157,11 +164,13 @@ export class Director {
   fail(e, ctx, asked) {
     const code = e.code || 'interno';
     if (code === 'cancelada') return;
-    console.error('nota:', code, e.detail || e.message);
+    this.log?.('fallo', code, e.detail || e.message);
     if (BLOCKING.has(code)) { this.quietUntil = this.now() + 30 * 60_000; return this.say(code, !asked); }
-    if (['red', 'servicio', 'limite'].includes(code)) this.quietUntil = this.now() + 60_000;
+    const passing = ['red', 'servicio', 'limite'].includes(code);
+    if (passing) this.quietUntil = this.now() + 60_000;
     else if (ctx) this.attention.mark(ctx, this.now());
     if (asked) this.say(code);
+    else if (!passing && code !== 'rechazo') this.say(code, true);
   }
 
   // ---- lo que pide la persona

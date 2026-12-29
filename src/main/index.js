@@ -32,9 +32,10 @@ async function main() {
   let director;
   const sense = startSense(path.join(resources, 'margen-sense.exe'), (w) => director?.onWindow(w));
   const overlay = createOverlay({ dir: ui, sense, inCaptures: () => store.settings.inCaptures });
-  director = new Director({ overlay, sense, claude: getClaude, store, trail, ledger, now, ownPid: process.pid, changed: () => panel?.webContents.send('estado', status()), saveTrail: () => { store.save('recorrido.json', trail); panel?.webContents.send('recorrido', trail.items); }, openPanel });
-  try { await startBridge({ onView: (v) => director.onView(v), onPage: (p) => director.onPage(p) }); }
-  catch (e) { bridgeError = e.code === 'EADDRINUSE' ? 'Otro programa usa el puerto 41739, así que la extensión no puede conectar.' : e.message; }
+  director = new Director({ overlay, sense, claude: getClaude, store, trail, ledger, now, ownPid: process.pid, log: store.log, changed: () => panel?.webContents.send('estado', status()), saveTrail: () => { store.save('recorrido.json', trail); panel?.webContents.send('recorrido', trail.items); }, openPanel });
+  store.log('inicio', app.getVersion());
+  try { await startBridge({ port: Number(process.env.MARGEN_PORT) || undefined, onView: (v) => director.onView(v), onPage: (p) => director.onPage(p) }); }
+  catch (e) { store.log('puente', e.code || e.message); bridgeError = e.code === 'EADDRINUSE' ? 'Otro programa usa el puerto 41739, así que la extensión no puede conectar.' : e.message; }
 
   const status = () => ({
     ...store.settings, hasKey: Boolean(store.key()), spent: ledger.spent(now()), version: app.getVersion(), extensionDir, bridgeError, atajos: keys,

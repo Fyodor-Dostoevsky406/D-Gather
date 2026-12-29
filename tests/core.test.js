@@ -141,7 +141,7 @@ test('atención: no analiza si te has ido ni insiste con el mismo programa', () 
 test('contexto: une ventana y página aunque cambie el contador o sea app instalada', () => {
   const now = 1e6, p = { url: 'https://www.reddit.com/r/a/comments/1/', title: '¿El agua caliente se congela antes? : r/askscience', at: now, visible: true };
   assert.equal(matchPage(p.title + ' - Google Chrome', [p], now), p);
-  assert.equal(matchPage(`(3) ${p.title} y 4 páginas más - Personal - Microsoft\u200b Edge`, [p], now), null);
+  assert.equal(matchPage(`(3) ${p.title} y 4 páginas más - Personal - Microsoft\u200b Edge`, [p], now), p);
   assert.equal(matchPage(`${p.title} - Personal - Microsoft\u200b Edge`, [p], now), p);
   assert.equal(matchPage(`Reddit - ${p.title}`, [p], now), p);
   assert.equal(matchPage('Otra cosa - Google Chrome', [p], now), null);

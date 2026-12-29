@@ -1,6 +1,6 @@
 // Pinta la nota. Todo el texto entra con textContent: nada de la pantalla puede ejecutarse aquí.
 const nota = document.getElementById('nota'), regla = document.getElementById('regla');
-const ANCHO = { linea: 300, abierta: 420 };
+const ANCHO = { linea: 300, abierta: 420 }, ESTRECHA = 252; // la estrecha cabe en el margen que dejan webs como Reddit
 const DIBUJO = {
   estudiado: ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8Z', 'm5.3 8.2 1.9 1.9 3.6-4'],
   verificable: ['M7 1.9a6.2 6.2 0 0 1 2 0M12.3 3.6a6.2 6.2 0 0 1 1.3 1.6M14.1 7.4a6.2 6.2 0 0 1-.3 2.1M12.1 12.6a6.2 6.2 0 0 1-1.7 1.1M8.2 14.2a6.2 6.2 0 0 1-2-.3M3.8 12.6a6.2 6.2 0 0 1-1.3-1.6M1.8 8.6a6.2 6.2 0 0 1 .3-2.1M3.7 3.6a6.2 6.2 0 0 1 1-.8'],
@@ -36,7 +36,7 @@ const TALLAS = {
 };
 function construir(d, variante) {
   if (d.clase === 'leyendo') return [h('div', { class: 'cabeza' }, h('h1', { class: 'etapa' }, d.texto))];
-  if (d.clase === 'aviso') return [cabeza(d.titulo), h('p', { class: 'esencia' }, d.texto), d.ajustes && h('div', { class: 'pie' }, orden('ajustes', null, { class: 'orden' }, 'Abrir ajustes'))];
+  if (d.clase === 'aviso') return [cabeza(d.titulo), h('p', { class: 'esencia' }, d.texto), d.ajustes && h('div', { class: 'pie' }, orden('ajustes', null, { class: 'orden' }, 'Abrir ajustes'))].filter(Boolean);
   if (d.clase === 'escritorio') return [cabeza(d.hilo.titulo), h('p', { class: 'esencia' }, d.hilo.puente),
     h('div', { class: 'pie' }, orden('hilo', { titulo: d.hilo.titulo, from: d.id }, { class: 'orden' }, 'Tirar del hilo'), h('span', { class: 'meta' }, 'Quedó pendiente de «' + d.de + '»'))];
   const n = d.note;
@@ -61,15 +61,15 @@ const clases = (d, v) => `nota ${v === 'linea' ? 'linea' : ''} ${v === 'abierta'
 margen.on('medir', async ({ id, data }) => {
   await document.fonts.ready;
   const lista = data.clase !== 'nota' ? ['completa'] : data.abierta ? ['abierta'] : ['completa', 'media', 'breve', 'linea', 'abierta'];
-  const heights = {};
-  for (const v of lista) {
+  const medidas = [];
+  for (const v of lista) for (const w of ANCHO[v] ? [ANCHO[v]] : [348, ESTRECHA]) {
     const caja = h('div', { class: clases(data, v) }, ...construir(data, v));
-    caja.style.width = (ANCHO[v] || 348) + 'px';
+    caja.style.width = w + 'px';
     regla.replaceChildren(caja);
-    heights[v] = Math.ceil(caja.getBoundingClientRect().height);
+    medidas.push({ v, w, h: Math.ceil(caja.getBoundingClientRect().height) });
   }
   regla.replaceChildren();
-  margen.send('medida', { id, heights });
+  margen.send('medida', { id, medidas });
 });
 
 function entintar({ tono, tinta, velo }) {

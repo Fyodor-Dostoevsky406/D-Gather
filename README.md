@@ -23,6 +23,10 @@ Notas transparentes al margen de lo que ves en pantalla: resume, explica con ana
 - Nunca: bancos, páginas de acceso, ventanas con un campo de contraseña, incógnito ni lo que excluyas.
 - Notas rápidas: Claude Haiku 5.5. Profundizar: Claude Opus 5.6, que conserva los datos hasta 30 días.
 
+## Si algo falla
+
+`%APPDATA%\margen\registro.txt` guarda qué pasó: códigos y cantidades, nunca títulos, direcciones ni textos.
+
 ## Desarrollo
 
 ```
