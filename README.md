@@ -1,12 +1,12 @@
 # D-Gather
 
-Notas transparentes al margen de lo que ves en pantalla: resume, explica con analogías, da contexto y separa lo estudiado de lo opinable.
+Programa de notas y resúmenes de información textual visibles en una pestaña, adaptable al margen de lo que ves en pantalla: resume, explica con analogías, da contexto y separa lo estudiado de lo opinable.
 
 ## Poner en marcha
 
 1. Abre `D-Gather-Setup-1.1.3.exe`. No está firmado, así que Windows puede avisar: «Más información» y «Ejecutar de todas formas».
 2. En Ajustes, pulsa «Permitir» tras leer qué se envía.
-3. Crea una clave en Claude Console y pégala. Se guarda cifrada con tu cuenta de Windows.
+3. Crea una clave en una consola y pégala. Se guarda cifrada con tu cuenta de Windows.
 4. Instala la extensión del navegador con los pasos que muestra Ajustes. Sin ella, D-Gather no lee páginas web.
 
 ## Uso
